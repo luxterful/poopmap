@@ -1,75 +1,39 @@
-# Nuxt Minimal Starter
+# Poopmap Neubrunn
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+A fullscreen interactive map app for Neubrunn, Germany. Place poop markers on the map with photos — all persisted in SQLite.
+
+## Features
+
+- Fullscreen Mapbox GL map centered on Neubrunn
+- Add poops via centered pin placement flow
+- Photo upload required for each poop
+- View existing poops with image and timestamp
+- Mobile-responsive with bottom-sheet modals and safe area support
+- SQLite database via Nitro's built-in `node:sqlite`
 
 ## Setup
 
-Make sure to install dependencies:
-
 ```bash
-# npm
 npm install
-
-# pnpm
-pnpm install
-
-# yarn
-yarn install
-
-# bun
-bun install
 ```
 
-## Development Server
+Create a `.env` file with your [Mapbox access token](https://account.mapbox.com/):
 
-Start the development server on `http://localhost:3000`:
+```
+NUXT_PUBLIC_MAPBOX_TOKEN=pk.your_token_here
+```
+
+## Development
 
 ```bash
-# npm
 npm run dev
-
-# pnpm
-pnpm dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
 ```
+
+Open [http://localhost:3000](http://localhost:3000).
 
 ## Production
 
-Build the application for production:
-
 ```bash
-# npm
 npm run build
-
-# pnpm
-pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
-```
-
-Locally preview production build:
-
-```bash
-# npm
 npm run preview
-
-# pnpm
-pnpm preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
 ```
-
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
