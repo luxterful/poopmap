@@ -17,7 +17,16 @@
       <h1 class="text-base sm:text-lg font-bold truncate mr-3">
         Poopmap Neubrunn
       </h1>
-      <div v-if="!modalMode" class="flex gap-2">
+      <div v-if="!modalMode" class="flex items-center gap-2">
+        <select
+          v-if="!placing"
+          v-model="filterDays"
+          class="px-2 py-2 sm:px-3 rounded-lg border border-gray-300 text-sm bg-white"
+        >
+          <option v-for="opt in filterOptions" :key="opt.value" :value="opt.value">
+            {{ opt.label }}
+          </option>
+        </select>
         <button
           v-if="placing"
           class="shrink-0 px-3 py-2 sm:px-4 rounded-lg text-sm sm:text-base font-semibold border border-gray-300 text-gray-700 active:bg-gray-100 transition-colors"
@@ -143,6 +152,8 @@ interface Poop {
 
 const config = useRuntimeConfig();
 let map: mapboxgl.Map | null = null;
+let activeMarkers: mapboxgl.Marker[] = [];
+let allPoops: Poop[] = [];
 
 const placing = ref(false);
 const relocating = ref(false);
@@ -155,35 +166,72 @@ const submitting = ref(false);
 const fileInput = ref<HTMLInputElement>();
 const viewPoop = ref<Poop | null>(null);
 
+const filterOptions = [
+  { value: 1, label: "1 day" },
+  { value: 3, label: "3 days" },
+  { value: 5, label: "5 days" },
+  { value: 7, label: "7 days" },
+  { value: 10, label: "10 days" },
+  { value: 14, label: "14 days" },
+  { value: 20, label: "20 days" },
+  { value: 30, label: "30 days" },
+  { value: 0, label: "All" },
+];
+const filterDays = ref(7);
+
 function formatDate(dateStr: string) {
   return new Date(dateStr + "Z").toLocaleString();
 }
 
-function getPoopOpacity(createdAt: string): number {
+function getPoopAgeDays(createdAt: string): number {
   const ageMs = Date.now() - new Date(createdAt + "Z").getTime();
-  const ageDays = ageMs / (1000 * 60 * 60 * 24);
-  if (ageDays > 10) return 0;
-  return 1 - ageDays / 10;
+  return ageMs / (1000 * 60 * 60 * 24);
 }
 
-function addPoopMarker(poop: Poop) {
-  if (!map) return;
-  const opacity = getPoopOpacity(poop.created_at);
-  if (opacity <= 0) return;
-  const el = document.createElement("div");
-  el.textContent = "💩";
-  el.style.fontSize = "32px";
-  el.style.cursor = "pointer";
-  el.style.opacity = String(opacity);
-  el.addEventListener("click", (e) => {
-    e.stopPropagation();
-    viewPoop.value = poop;
-    modalMode.value = "view";
-  });
-  new mapboxgl.Marker({ element: el })
-    .setLngLat([poop.lng, poop.lat])
-    .addTo(map);
+function getPoopOpacity(ageDays: number, maxDays: number): number {
+  if (maxDays === 0) return 1;
+  if (ageDays > maxDays) return 0;
+  return 0.25 + 0.75 * (1 - ageDays / maxDays);
 }
+
+function clearMarkers() {
+  for (const marker of activeMarkers) {
+    marker.remove();
+  }
+  activeMarkers = [];
+}
+
+function renderMarkers() {
+  clearMarkers();
+  if (!map) return;
+  const days = filterDays.value;
+  for (const poop of allPoops) {
+    const ageDays = getPoopAgeDays(poop.created_at);
+    const opacity = getPoopOpacity(ageDays, days);
+    if (opacity <= 0) continue;
+    const el = document.createElement("div");
+    const inner = document.createElement("span");
+    inner.textContent = "💩";
+    inner.style.fontSize = "32px";
+    inner.style.opacity = String(opacity);
+    inner.style.display = "block";
+    el.style.cursor = "pointer";
+    el.appendChild(inner);
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      viewPoop.value = poop;
+      modalMode.value = "view";
+    });
+    const marker = new mapboxgl.Marker({ element: el })
+      .setLngLat([poop.lng, poop.lat])
+      .addTo(map);
+    activeMarkers.push(marker);
+  }
+}
+
+watch(filterDays, () => {
+  renderMarkers();
+});
 
 function getGeolocation(): Promise<GeolocationPosition | null> {
   if (!navigator.geolocation) return Promise.resolve(null);
@@ -203,7 +251,6 @@ function cancelPlacing() {
 
 async function handleButton() {
   if (placing.value) {
-    // Confirm from pin placement
     if (!map) return;
     const center = map.getCenter();
     pendingLat.value = center.lat;
@@ -216,14 +263,12 @@ async function handleButton() {
     return;
   }
 
-  // Try geolocation first
   const pos = await getGeolocation();
   if (pos) {
     pendingLat.value = pos.coords.latitude;
     pendingLng.value = pos.coords.longitude;
     modalMode.value = "new";
   } else {
-    // Fall back to pin placement
     placing.value = true;
   }
 }
@@ -271,7 +316,8 @@ async function submitPoop() {
       method: "POST",
       body: form,
     });
-    addPoopMarker(created);
+    allPoops.unshift(created);
+    renderMarkers();
     cancelModal();
   } finally {
     submitting.value = false;
@@ -288,10 +334,8 @@ onMounted(async () => {
     zoom: 15,
   });
 
-  const poops = await $fetch<Poop[]>("/api/poops");
-  for (const poop of poops) {
-    addPoopMarker(poop);
-  }
+  allPoops = await $fetch<Poop[]>("/api/poops");
+  renderMarkers();
 });
 
 onUnmounted(() => {
